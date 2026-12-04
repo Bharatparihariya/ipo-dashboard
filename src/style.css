@@ -29,6 +29,27 @@ select {
   font: inherit;
 }
 
+select {
+  color-scheme: light;
+  cursor: pointer;
+}
+
+.theme-dark select {
+  color-scheme: dark;
+}
+
+select option,
+select optgroup {
+  color: var(--text);
+  background: var(--surface);
+}
+
+select option:checked,
+select option:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
 button {
   cursor: pointer;
 }
@@ -851,6 +872,13 @@ a:focus-visible {
   cursor: pointer;
 }
 
+.select-filter select option {
+  min-height: 32px;
+  padding: 8px 10px;
+  color: var(--text);
+  background: var(--surface);
+}
+
 .select-filter > svg:last-child {
   position: absolute;
   right: 8px;
@@ -1104,12 +1132,23 @@ tbody tr:hover {
 }
 
 .pagination select {
-  padding: 4px 5px;
+  appearance: none;
+  min-width: 48px;
+  height: 28px;
+  padding: 4px 22px 4px 8px;
   color: var(--text-secondary);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 5px;
   font-size: 10px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 10px) 12px,
+    calc(100% - 7px) 12px;
+  background-size: 3px 3px, 3px 3px;
+  background-repeat: no-repeat;
 }
 
 .page-button {
@@ -1296,8 +1335,18 @@ tbody tr:hover {
 }
 
 select.setting-control {
-  padding-right: 8px;
+  appearance: none;
+  min-width: 115px;
+  padding: 0 30px 0 11px;
   background-color: var(--surface);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-muted) 50%),
+    linear-gradient(135deg, var(--text-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) 14px,
+    calc(100% - 12px) 14px;
+  background-size: 3px 3px, 3px 3px;
+  background-repeat: no-repeat;
 }
 
 .source-chip {
