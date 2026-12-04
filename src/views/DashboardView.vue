@@ -391,6 +391,10 @@ function refresh() {
   return loadData({ notifyOnSuccess: true });
 }
 
+function closeDetails() {
+  selectedIpo.value = null;
+}
+
 function clearFilters() {
   emit("update:searchQuery", "");
   selectedBoard.value = "all";
@@ -449,7 +453,7 @@ function goToPage(page) {
 onMounted(() => loadData());
 onUnmounted(() => window.clearTimeout(toastTimeout));
 
-defineExpose({ refresh });
+defineExpose({ refresh, closeDetails });
 </script>
 
 <template>

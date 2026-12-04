@@ -41,6 +41,7 @@ const dataStatus = ref("loading");
 const darkMode = ref(localStorage.getItem("ipo-theme") === "dark");
 
 function navigateTo(page) {
+  dashboardRef.value?.closeDetails();
   activePage.value = page;
   if (mobileViewport.matches) collapsed.value = true;
 }
