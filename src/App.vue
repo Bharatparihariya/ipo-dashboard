@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import {
   BarChart3,
   RefreshCw,
@@ -19,6 +19,9 @@ import {
   Building2,
 } from "@lucide/vue";
 import DashboardView from "./views/DashboardView.vue";
+import StockMarketView from "./views/StockMarketView.vue";
+import StockDetailView from "./views/StockDetailView.vue";
+import MyWatchlistView from "./views/MyWatchlistView.vue";
 
 const menuItems = [
   { label: "Dashboard", icon: LayoutDashboard },
@@ -27,6 +30,8 @@ const menuItems = [
   { label: "Open IPOs", icon: TrendingUp },
   { label: "Listed IPOs", icon: Building2 },
   { label: "IPO Calendar", icon: CalendarDays },
+  { label: "Stock Market", icon: TrendingUp },
+  { label: "My Watchlist", icon: Building2 },
   { label: "Settings", icon: Settings },
 ];
 
@@ -39,11 +44,20 @@ const lastUpdated = ref(null);
 const dashboardRef = ref(null);
 const dataStatus = ref("loading");
 const darkMode = ref(localStorage.getItem("ipo-theme") === "dark");
+const selectedStock = ref(null);
+const isIpoPage = computed(() =>
+  !["Stock Market", "My Watchlist", "Stock Details"].includes(activePage.value),
+);
 
 function navigateTo(page) {
-  dashboardRef.value?.closeDetails();
+  if (isIpoPage.value) dashboardRef.value?.closeDetails();
   activePage.value = page;
   if (mobileViewport.matches) collapsed.value = true;
+}
+
+function openStock(stock) {
+  selectedStock.value = stock;
+  navigateTo("Stock Details");
 }
 
 function handleViewportChange(event) {
@@ -192,7 +206,7 @@ onUnmounted(() => {
         </div>
 
         <div class="topbar-actions">
-          <label class="global-search">
+          <label v-if="isIpoPage" class="global-search">
             <Search :size="17" />
             <input
               ref="searchInput"
@@ -204,7 +218,7 @@ onUnmounted(() => {
             <kbd>Ctrl K</kbd>
           </label>
 
-          <div class="updated-label">
+          <div v-if="isIpoPage" class="updated-label">
             <span class="updated-dot"></span>
             <span>
               <small>DATA UPDATED</small>
@@ -213,6 +227,7 @@ onUnmounted(() => {
           </div>
 
           <button
+            v-if="isIpoPage"
             type="button"
             class="icon-button refresh-icon"
             :aria-label="'Refresh IPO data'"
@@ -238,6 +253,7 @@ onUnmounted(() => {
       </header>
 
       <DashboardView
+        v-show="isIpoPage"
         ref="dashboardRef"
         v-model:search-query="searchQuery"
         :active-page="activePage"
@@ -246,6 +262,20 @@ onUnmounted(() => {
         @data-status="dataStatus = $event"
         @navigate="navigateTo"
         @toggle-theme="toggleTheme"
+      />
+      <StockMarketView
+        v-if="activePage === 'Stock Market'"
+        @open-stock="openStock"
+      />
+      <MyWatchlistView
+        v-if="activePage === 'My Watchlist'"
+        @open-stock="openStock"
+      />
+      <StockDetailView
+        v-if="activePage === 'Stock Details' && selectedStock"
+        :stock="selectedStock"
+        @back="navigateTo('Stock Market')"
+        @toggle-watchlist="navigateTo('My Watchlist')"
       />
     </main>
   </div>
