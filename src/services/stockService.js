@@ -39,9 +39,15 @@ async function request(path, options = {}) {
   return payload.data;
 }
 
-export function getStockInstruments(exchange = "all") {
-  const query = exchange === "all" ? "" : `?exchange=${encodeURIComponent(exchange)}`;
-  return request(`/api/stocks/instruments${query}`).then((data) => data.instruments);
+export function getStockInstruments() {
+  return request("/api/stocks/instruments?exchange=NSE").then((data) =>
+    data.instruments.filter(
+      (instrument) =>
+        instrument.exchange === "NSE" &&
+        instrument.series === "EQ" &&
+        instrument.scripCode.startsWith("NSE_")
+    )
+  );
 }
 
 export function getStockQuotes(scripCodes) {
