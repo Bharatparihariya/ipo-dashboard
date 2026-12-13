@@ -159,6 +159,9 @@ const sortedIssues = computed(() => {
     "listing_gains",
     "listing_price",
     "lot_size",
+    "gmp",
+    "gmpPercentage",
+    "gmpSubscription",
   ]);
   const dateKeys = new Set([
     "bidding_start_date",
@@ -271,6 +274,13 @@ function getSortValue(ipo, key) {
   return ipo[key];
 }
 
+function formatGmp(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  const text = String(value).trim();
+  if (/^(not yet|na|n\/a|-)$/i.test(text)) return "—";
+  return /^[-+]?₹?/.test(text) ? (text.includes("₹") ? text : `₹${text}`) : text;
+}
+
 function formatPrice(value) {
   if (value === null || value === undefined || value === "") return "—";
   const number = Number(value);
@@ -372,7 +382,9 @@ async function loadData({ notifyOnSuccess = false } = {}) {
     fetchedAt.value = result.fetchedAt;
     emit("updated", fetchedAt.value);
     emit("data-status", result.fromCache ? "cached" : "connected");
-    if (notifyOnSuccess) notify("IPO market data refreshed");
+    if (notifyOnSuccess) {
+      notify("IPO and GMP market data refreshed");
+    }
   } catch (err) {
     error.value =
       err instanceof Error
@@ -419,6 +431,9 @@ function exportCsv() {
     ["Issue Price", "issue_price"],
     ["Listing Price", "listing_price"],
     ["Listing Gain", "listing_gains"],
+    ["GMP", "gmp"],
+    ["GMP Percentage", "gmpPercentage"],
+    ["Subscription", "gmpSubscription"],
     ["Bidding Start Date", "bidding_start_date"],
     ["Bidding End Date", "bidding_end_date"],
     ["Listing Date", "listing_date"],
@@ -752,6 +767,8 @@ defineExpose({ refresh, closeDetails });
                 <th><button class="sort-button" type="button" @click="changeSort('issue_price')">Issue price <component :is="sortKey === 'issue_price' && sortDirection === 'asc' ? ArrowUp : sortKey === 'issue_price' ? ArrowDown : ChevronDown" :size="13" /></button></th>
                 <th><button class="sort-button" type="button" @click="changeSort('listing_price')">Listing price <component :is="sortKey === 'listing_price' && sortDirection === 'asc' ? ArrowUp : sortKey === 'listing_price' ? ArrowDown : ChevronDown" :size="13" /></button></th>
                 <th><button class="sort-button" type="button" @click="changeSort('listing_gains')">Listing gain <component :is="sortKey === 'listing_gains' && sortDirection === 'asc' ? ArrowUp : sortKey === 'listing_gains' ? ArrowDown : ChevronDown" :size="13" /></button></th>
+                <th><button class="sort-button" type="button" @click="changeSort('gmp')">GMP <component :is="sortKey === 'gmp' && sortDirection === 'asc' ? ArrowUp : sortKey === 'gmp' ? ArrowDown : ChevronDown" :size="13" /></button></th>
+                <th><button class="sort-button" type="button" @click="changeSort('gmpSubscription')">Subscription <component :is="sortKey === 'gmpSubscription' && sortDirection === 'asc' ? ArrowUp : sortKey === 'gmpSubscription' ? ArrowDown : ChevronDown" :size="13" /></button></th>
                 <th><button class="sort-button" type="button" @click="changeSort('lot_size')">Lot size <component :is="sortKey === 'lot_size' && sortDirection === 'asc' ? ArrowUp : sortKey === 'lot_size' ? ArrowDown : ChevronDown" :size="13" /></button></th>
                 <th><button class="sort-button" type="button" @click="changeSort('bidding_start_date')">Bidding starts <component :is="sortKey === 'bidding_start_date' && sortDirection === 'asc' ? ArrowUp : sortKey === 'bidding_start_date' ? ArrowDown : ChevronDown" :size="13" /></button></th>
                 <th><button class="sort-button" type="button" @click="changeSort('bidding_end_date')">Bidding ends <component :is="sortKey === 'bidding_end_date' && sortDirection === 'asc' ? ArrowUp : sortKey === 'bidding_end_date' ? ArrowDown : ChevronDown" :size="13" /></button></th>
@@ -784,6 +801,11 @@ defineExpose({ refresh, closeDetails });
                 >
                   {{ formatGain(ipo.listing_gains) }}
                 </td>
+                <td class="numeric-cell" :class="gainClass(ipo.gmp)">
+                  {{ formatGmp(ipo.gmp) }}
+                  <small v-if="ipo.gmpPercentage"> ({{ formatGain(ipo.gmpPercentage) }})</small>
+                </td>
+                <td class="numeric-cell">{{ ipo.gmpSubscription ?? "—" }}</td>
                 <td>{{ ipo.lot_size ?? "—" }}</td>
                 <td>{{ formatDate(ipo.bidding_start_date) }}</td>
                 <td>{{ formatDate(ipo.bidding_end_date) }}</td>
@@ -835,10 +857,11 @@ defineExpose({ refresh, closeDetails });
           </div>
         </div>
         <div class="data-footnote">
-          <span>Source: IndianAPI IPO data</span>
+          <span>Sources: IndianAPI (IPO details) · Investorgain (GMP / subscription)</span>
           <span v-if="fetchedAt">
-            Last fetched {{ formatDate(fetchedAt.slice(0, 10)) }}
+            IPO data {{ formatDate(fetchedAt.slice(0, 10)) }}
           </span>
+          <span>GMP is supplied by the unified backend aggregation.</span>
         </div>
       </section>
     </template>

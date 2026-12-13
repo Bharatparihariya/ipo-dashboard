@@ -94,6 +94,10 @@ const documentUrl = computed(() => {
     return "";
   }
 });
+
+function display(value) {
+  return value === null || value === undefined || value === "" ? "—" : value;
+}
 </script>
 
 <template>
@@ -173,6 +177,15 @@ const documentUrl = computed(() => {
           <div class="detail-field">
             <span>Issue status</span><strong class="capitalize">{{ statusLabel }}</strong>
           </div>
+          <div class="detail-field">
+            <span>Issue size</span><strong>{{ display(ipo.issue_size || ipo.issueSize) }}</strong>
+          </div>
+          <div class="detail-field">
+            <span>GMP (unofficial)</span><strong>{{ display(ipo.gmp) }}</strong>
+          </div>
+          <div class="detail-field">
+            <span>Subscription</span><strong>{{ display(ipo.gmpSubscription || ipo.subscription) }}</strong>
+          </div>
         </div>
       </section>
 
@@ -204,6 +217,13 @@ const documentUrl = computed(() => {
             <div>
               <small>Listing date</small>
               <strong>{{ formatDate(ipo.listing_date) }}</strong>
+            </div>
+          </div>
+          <div class="timeline-item">
+            <span class="timeline-marker"><CalendarDays :size="13" /></span>
+            <div>
+              <small>Allotment date</small>
+              <strong>{{ formatDate(ipo.allotment_date || ipo.allotmentDate) }}</strong>
             </div>
           </div>
         </div>

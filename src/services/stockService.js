@@ -2,6 +2,7 @@ const API_BASE_URL = (
   import.meta.env.VITE_STOCK_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 const WATCHLIST_KEY = "ipodesk-stock-watchlist-v1";
+const RECENT_KEY = "ipodesk-stock-recent-v1";
 
 function isScripCode(value) {
   return typeof value === "string" && /^(NSE|BSE)_\d+$/.test(value);
@@ -39,8 +40,15 @@ async function request(path, options = {}) {
   return payload.data;
 }
 
-export function getStockInstruments() {
-  return request("/api/stocks/instruments?exchange=NSE").then((data) =>
+export function getStockInstruments({ search = "", scripCodes = [], limit = 100, offset = 0 } = {}) {
+  const params = new URLSearchParams({
+    exchange: "NSE",
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (search.trim()) params.set("search", search.trim());
+  if (scripCodes.length) params.set("scripCodes", scripCodes.join(","));
+  return request(`/api/stocks/instruments?${params.toString()}`).then((data) =>
     data.instruments.filter(
       (instrument) =>
         instrument.exchange === "NSE" &&
@@ -64,6 +72,14 @@ export function getStockQuotes(scripCodes) {
     method: "POST",
     body: JSON.stringify({ scripCodes }),
   });
+}
+
+export function getStockHistory(scripCode, range = "1D") {
+  if (!isScripCode(scripCode)) {
+    return Promise.reject(new Error("Invalid stock instrument for historical data."));
+  }
+  const params = new URLSearchParams({ range });
+  return request(`/api/stocks/history/${encodeURIComponent(scripCode)}?${params.toString()}`);
 }
 
 export function getWatchlist() {
@@ -95,4 +111,20 @@ export function toggleWatchlist(scripCode) {
       ? current.filter((code) => code !== scripCode)
       : [...current, scripCode],
   );
+}
+
+export function getRecentViewed() {
+  try {
+    const values = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(values) ? values.filter(isScripCode) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordRecentViewed(scripCode) {
+  if (!isScripCode(scripCode)) return getRecentViewed();
+  const next = [scripCode, ...getRecentViewed().filter((code) => code !== scripCode)].slice(0, 10);
+  localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  return next;
 }

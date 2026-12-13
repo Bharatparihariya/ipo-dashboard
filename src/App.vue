@@ -22,6 +22,7 @@ import DashboardView from "./views/DashboardView.vue";
 import StockMarketView from "./views/StockMarketView.vue";
 import StockDetailView from "./views/StockDetailView.vue";
 import MyWatchlistView from "./views/MyWatchlistView.vue";
+import { recordRecentViewed } from "./services/stockService";
 
 const menuItems = [
   { label: "Dashboard", icon: LayoutDashboard },
@@ -57,6 +58,7 @@ function navigateTo(page) {
 
 function openStock(stock) {
   selectedStock.value = stock;
+  recordRecentViewed(stock.scripCode);
   navigateTo("Stock Details");
 }
 

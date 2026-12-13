@@ -11,8 +11,14 @@ const {
   MarketServiceError,
   getInstruments,
   getQuotes,
+  getHistoricalData,
   isValidScripCode,
 } = require("./services/indstocksMarketService");
+
+const {
+  IndianApiIpoServiceError,
+} = require("./services/indianApiIpoService");
+const { getUnifiedIpoData } = require("./services/ipoAggregationService");
 
 const app = express();
 const port = Number(process.env.PORT) || 5000;
@@ -58,7 +64,7 @@ function rateLimit(req, res, next) {
 }
 
 function sendError(res, error) {
-  const knownError = error instanceof AuthServiceError || error instanceof MarketServiceError;
+  const knownError = error instanceof AuthServiceError || error instanceof MarketServiceError || error instanceof IndianApiIpoServiceError;
   if (!knownError) {
     console.error("Stock API request failed unexpectedly.");
     return res.status(500).json({
@@ -71,6 +77,27 @@ function sendError(res, error) {
     error: { code: error.code, message: error.message },
   });
 }
+
+app.get("/api/ipos", rateLimit, async (req, res) => {
+  try {
+    const data = await getUnifiedIpoData({
+      forceRefresh: String(req.query.refresh).toLowerCase() === "true",
+    });
+    return res.json({
+      success: true,
+      data,
+      meta: {
+        sources: data.sources,
+        sourceUpdatedAt: data.sourceUpdatedAt,
+        fetchedAt: data.fetchedAt,
+        fromCache: data.fromCache,
+      },
+      error: null,
+    });
+  } catch (error) {
+    return sendError(res, error);
+  }
+});
 
 function parseCodes(value) {
   if (typeof value !== "string" || !value.trim()) return null;
@@ -108,10 +135,28 @@ app.get("/api/stocks/auth-status", rateLimit, async (req, res) => {
 app.get("/api/stocks/instruments", rateLimit, async (req, res) => {
   const exchangeParam = req.query.exchange;
   const exchanges = exchangeParam === undefined
-    ? ["NSE", "BSE"]
+    ? ["NSE"]
     : String(exchangeParam).split(",").map((exchange) => exchange.trim().toUpperCase());
+  const search = typeof req.query.search === "string" ? req.query.search : "";
+  const scripCodes = typeof req.query.scripCodes === "string"
+    ? req.query.scripCodes.split(",").map((code) => code.trim())
+    : undefined;
+  if (scripCodes?.some((code) => !isValidScripCode(code))) {
+    return res.status(400).json({
+      success: false,
+      error: { code: "INVALID_SCRIP_CODES", message: "One or more instrument identifiers are invalid." },
+    });
+  }
+  const limit = req.query.limit === undefined ? 100 : Number(req.query.limit);
+  const offset = req.query.offset === undefined ? 0 : Number(req.query.offset);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 250 || !Number.isInteger(offset) || offset < 0) {
+    return res.status(400).json({
+      success: false,
+      error: { code: "INVALID_INSTRUMENT_PAGING", message: "limit must be 1-250 and offset must be a non-negative integer." },
+    });
+  }
   try {
-    const instruments = await getInstruments(exchanges);
+    const instruments = await getInstruments(exchanges, { search, scripCodes, limit, offset });
     return res.json({ success: true, data: { instruments } });
   } catch (error) {
     return sendError(res, error);
@@ -161,6 +206,40 @@ app.get("/api/stocks/quotes/:scripCode", rateLimit, (req, res) => {
     });
   }
   return handleQuotes(req, res, [req.params.scripCode]);
+});
+
+const HISTORY_RANGES = Object.freeze({
+  "1D": { interval: "5minute", durationMs: 1 * 24 * 60 * 60 * 1000 },
+  "1W": { interval: "15minute", durationMs: 7 * 24 * 60 * 60 * 1000 },
+  "1M": { interval: "60minute", durationMs: 30 * 24 * 60 * 60 * 1000 },
+  "3M": { interval: "1day", durationMs: 90 * 24 * 60 * 60 * 1000 },
+  "6M": { interval: "1day", durationMs: 180 * 24 * 60 * 60 * 1000 },
+  "1Y": { interval: "1day", durationMs: 365 * 24 * 60 * 60 * 1000 },
+  "5Y": { interval: "1week", durationMs: 5 * 365 * 24 * 60 * 60 * 1000 },
+});
+
+app.get("/api/stocks/history/:scripCode", rateLimit, async (req, res) => {
+  const { scripCode } = req.params;
+  if (!isValidScripCode(scripCode)) {
+    return res.status(400).json({ success: false, error: { code: "INVALID_SCRIP_CODE", message: "Use NSE_<digits> or BSE_<digits>." } });
+  }
+  const range = String(req.query.range || "1D").toUpperCase();
+  const config = HISTORY_RANGES[range];
+  if (!config) {
+    return res.status(400).json({ success: false, error: { code: "INVALID_HISTORY_RANGE", message: "Use 1D, 1W, 1M, 3M, 6M, 1Y, or 5Y." } });
+  }
+  try {
+    const endTime = Date.now();
+    const result = await getHistoricalData({
+      scripCodes: [scripCode],
+      interval: config.interval,
+      startTime: endTime - config.durationMs,
+      endTime,
+    });
+    return res.json({ success: true, data: { ...result, range, interval: config.interval } });
+  } catch (error) {
+    return sendError(res, error);
+  }
 });
 
 app.use((req, res) => {

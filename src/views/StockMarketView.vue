@@ -18,6 +18,7 @@ import {
 import {
   getStockInstruments,
   getStockQuotes,
+  getRecentViewed,
   getWatchlist,
   toggleWatchlist,
 } from "../services/stockService";
@@ -25,7 +26,8 @@ import {
 const emit = defineEmits(["open-stock"]);
 
 // Quote loading configuration
-const INITIAL_QUOTE_LIMIT = 500;
+const INITIAL_INSTRUMENT_LIMIT = 100;
+const INITIAL_QUOTE_LIMIT = 50;
 const SEARCH_QUOTE_LIMIT = 100;
 const SEARCH_DEBOUNCE_MS = 350;
 
@@ -46,6 +48,7 @@ const loadedQuoteCodes = ref([]);
 
 // Prevents duplicate requests for the same stock.
 const inFlightCodes = new Set();
+let instrumentRequestId = 0;
 
 let searchTimer = null;
 
@@ -106,11 +109,31 @@ const movers = computed(() =>
 );
 
 const gainers = computed(() =>
-  movers.value.slice(0, 3),
+  movers.value.slice(0, 5),
 );
 
 const losers = computed(() =>
-  [...movers.value].reverse().slice(0, 3),
+  [...movers.value].reverse().slice(0, 5),
+);
+
+const mostActive = computed(() =>
+  Object.values(quotes.value)
+    .filter((quote) => Number.isFinite(quote.volume))
+    .sort((a, b) => b.volume - a.volume)
+    .slice(0, 5),
+);
+
+const watchlistStocks = computed(() =>
+  savedCodes.value
+    .map((code) => instrumentByCode.value.get(code))
+    .filter(Boolean)
+    .slice(0, 5),
+);
+
+const recentViewedStocks = computed(() =>
+  getRecentViewed()
+    .map((code) => instrumentByCode.value.get(code) || { scripCode: code, symbol: code })
+    .slice(0, 5),
 );
 
 const instrumentCount = computed(
@@ -234,40 +257,45 @@ async function fetchQuoteCodes(codes, force = false) {
   }
 }
 
-// Load quotes for stocks matching the search.
-async function loadSearchQuotes(value) {
+// Search the server-side instrument index, then load only matching quotes.
+async function loadSearchResults(value) {
   const query = value.trim();
 
-  if (!query || !instruments.value.length) {
-    return;
-  }
-
-  const matchingStocks = getMatchingStocks(query);
-
-  // Only fetch stocks that do not have loaded quotes.
-  const missingCodes = matchingStocks
-    .filter(
-      (stock) =>
-        !loadedQuoteCodes.value.includes(stock.scripCode) &&
-        !inFlightCodes.has(stock.scripCode),
-    )
-    .slice(0, SEARCH_QUOTE_LIMIT)
-    .map((stock) => stock.scripCode);
-
-  if (!missingCodes.length) {
+  if (!query) {
     return;
   }
 
   try {
     error.value = "";
+    const requestId = ++instrumentRequestId;
+    const matchingStocks = await getStockInstruments({
+      search: query,
+      limit: SEARCH_QUOTE_LIMIT,
+    });
+    if (requestId !== instrumentRequestId) return;
+
+    instruments.value = matchingStocks;
+    quotes.value = {};
+    loadedQuoteCodes.value = [];
+
+    const missingCodes = matchingStocks.map((stock) => stock.scripCode);
+    if (!missingCodes.length) return;
 
     await fetchQuoteCodes(missingCodes);
   } catch (reason) {
     error.value =
       reason instanceof Error
         ? reason.message
-        : "Unable to load searched stock quotes.";
+        : "Unable to load searched stock results.";
   }
+}
+
+async function loadInitialInstruments() {
+  instruments.value = await getStockInstruments({
+    limit: INITIAL_INSTRUMENT_LIMIT,
+  });
+  quotes.value = {};
+  loadedQuoteCodes.value = [];
 }
 
 // Main refresh function.
@@ -280,27 +308,16 @@ async function refresh() {
   error.value = "";
 
   try {
-    // Load the instrument master only once.
-    if (!instruments.value.length) {
-      instruments.value = await getStockInstruments();
-    }
+    await loadInitialInstruments();
 
     // First 500 instruments.
     const initialCodes = instruments.value
       .slice(0, INITIAL_QUOTE_LIMIT)
       .map((stock) => stock.scripCode);
 
-    // Include up to 100 currently searched instruments.
-    const searchCodes = search.value.trim()
-      ? getMatchingStocks(search.value)
-          .slice(0, SEARCH_QUOTE_LIMIT)
-          .map((stock) => stock.scripCode)
-      : [];
-
     const codes = [
       ...new Set([
         ...initialCodes,
-        ...searchCodes,
       ]),
     ];
 
@@ -310,7 +327,7 @@ async function refresh() {
     // If search was entered while instruments were loading,
     // load its additional quotes now.
     if (search.value.trim()) {
-      await loadSearchQuotes(search.value);
+      await loadSearchResults(search.value);
     }
   } catch (reason) {
     error.value =
@@ -336,25 +353,26 @@ watch(
     clearTimeout(searchTimer);
 
     if (!value.trim()) {
+      instrumentRequestId += 1;
+      loadInitialInstruments().catch((reason) => {
+        error.value = reason instanceof Error ? reason.message : "Unable to load NSE instruments.";
+      });
       return;
     }
 
     searchTimer = setTimeout(() => {
-      loadSearchQuotes(value);
+      loadSearchResults(value);
     }, SEARCH_DEBOUNCE_MS);
   },
 );
 
 // Open stock details.
-function showStock(quote) {
-  const stock = instrumentByCode.value.get(
-    quote.scripCode,
-  );
-
-  if (stock) {
+function showStock(item) {
+  const stock = instrumentByCode.value.get(item.scripCode) || item;
+  if (stock?.scripCode) {
     emit("open-stock", {
       ...stock,
-      quote,
+      quote: item.quote || (item.livePrice !== undefined ? item : null),
     });
   }
 }
@@ -379,7 +397,7 @@ onBeforeUnmount(() => {
         <h2>Stock market</h2>
 
         <p>
-          Quotes load for the first 500 instruments.
+          Quotes load for the first 50 instruments.
           Search additional stocks to load their quotes.
           Prices update when you refresh.
         </p>
@@ -533,6 +551,39 @@ onBeforeUnmount(() => {
           NIFTY 50, BANK NIFTY, SENSEX and INDIA VIX
           require a separate indices data integration.
         </p>
+      </article>
+
+      <article class="stock-overview-card">
+        <span class="stock-card-label">Most active · loaded quotes</span>
+        <div v-if="mostActive.length" class="stock-mover-list">
+          <button v-for="item in mostActive" :key="item.scripCode" type="button" @click="showStock(item)">
+            <span>{{ instrumentByCode.get(item.scripCode)?.symbol || item.scripCode }}</span>
+            <strong>{{ formatNumber(item.volume) }}</strong>
+          </button>
+        </div>
+        <p v-else class="stock-muted">No volume data available</p>
+      </article>
+
+      <article class="stock-overview-card">
+        <span class="stock-card-label">Watchlist</span>
+        <div v-if="watchlistStocks.length" class="stock-mover-list">
+          <button v-for="item in watchlistStocks" :key="item.scripCode" type="button" @click="showStock({ ...item, quote: quotes[item.scripCode] })">
+            <span>{{ item.symbol || item.scripCode }}</span>
+            <strong :class="quotes[item.scripCode]?.dayChangePercentage > 0 ? 'positive' : quotes[item.scripCode]?.dayChangePercentage < 0 ? 'negative' : ''">{{ formatChange(quotes[item.scripCode]?.dayChangePercentage) }}</strong>
+          </button>
+        </div>
+        <p v-else class="stock-muted">No NSE stocks saved yet</p>
+      </article>
+
+      <article class="stock-overview-card">
+        <span class="stock-card-label">Recently viewed</span>
+        <div v-if="recentViewedStocks.length" class="stock-mover-list">
+          <button v-for="item in recentViewedStocks" :key="item.scripCode" type="button" @click="showStock({ ...item, quote: quotes[item.scripCode] })">
+            <span>{{ item.symbol || item.scripCode }}</span>
+            <strong>Open</strong>
+          </button>
+        </div>
+        <p v-else class="stock-muted">Stocks you open will appear here</p>
       </article>
     </div>
 

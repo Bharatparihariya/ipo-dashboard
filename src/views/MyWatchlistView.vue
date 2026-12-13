@@ -47,7 +47,7 @@ async function refresh() {
   }
   try {
     const [allInstruments, quoteResult] = await Promise.all([
-      getStockInstruments(),
+      getStockInstruments({ scripCodes: codes.value, limit: Math.min(250, codes.value.length) }),
       getStockQuotes(codes.value),
     ]);
     instruments.value = allInstruments;

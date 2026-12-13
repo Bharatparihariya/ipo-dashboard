@@ -20,25 +20,27 @@ npm run build
 
 ## IndianAPI configuration
 
-Copy `.env.example` to `.env` and set your IndianAPI key:
+Copy `server/.env.example` to `server/.env` and set your IndianAPI key on the backend:
 
 ```env
-VITE_INDIAN_API_KEY=your_indian_api_key_here
+INDIAN_API_KEY=your_indian_api_key_here
 ```
 
-The frontend requests `https://stock.indianapi.in/ipo` directly and reads the `closed`, `active`, `listed`, `upcoming`, and `pre_apply` arrays. Because this is a browser-only integration, Vite environment variables are included in the client bundle and the key is visible to users; this setup does not keep the key secret.
+The backend requests IndianAPI and Investorgain in parallel through one unified `GET /api/ipos` aggregation endpoint; the frontend never receives either provider key. The response contains IPO fields, GMP/subscription fields, source attribution, provider status, and source timestamps. Upstream and merged IPO data are cached in the backend process and the browser. These caches are process/browser-local and are not shared across server instances.
 
-Successful IPO responses are stored in the browser Cache Storage for up to 24 hours and reused across reloads in the same browser. The Refresh button bypasses the cache and requests fresh data. Cache entries contain IPO response data only, not the API key. This cache is browser-specific and does not share requests across different users or devices.
+The Refresh button bypasses both caches and requests fresh data. Cache entries contain IPO response data only, not the API key.
 
 ## INDstocks stock market
 
 The Stock Market and My Watchlist pages use the private Express API in `server/`. The backend keeps INDstocks credentials out of the Vue bundle and obtains tokens using INDstocks' documented TOTP endpoint. No market prices are generated or substituted locally.
 
-Copy `server/.env.example` to `server/.env`, then configure `INDSTOCKS_CLIENT_ID`, `INDSTOCKS_MPIN`, and `INDSTOCKS_TOTP_SECRET` on the backend only. Set `VITE_STOCK_API_URL=http://localhost:5000` in the frontend `.env`. Keep the existing `VITE_INDIAN_API_KEY` for the IPO service; the IPO and stock services remain separate.
+Copy `server/.env.example` to `server/.env`, then configure `INDIAN_API_KEY`, `INDSTOCKS_CLIENT_ID`, `INDSTOCKS_MPIN`, and `INDSTOCKS_TOTP_SECRET` on the backend only. Set `VITE_STOCK_API_URL=http://localhost:5000` in the frontend `.env`. IPO and stock services remain separate.
 
 Install dependencies once with `npm install` and `npm install --prefix server`, then run both frontend and backend from the project root using `npm run dev`.
 
-The first request to `/api/stocks/auth-status`, the instrument master, or quotes creates a token if one is not cached. INDstocks allows only one TOTP token at a time; run a single backend instance per account. The provider documents REST quote snapshots for up to 1,000 instruments per upstream call. Sector and market capitalization are not part of its documented equity master or full-quote response and are shown as unavailable. Index prices are also shown as unavailable because the current documented REST quote endpoint does not include index instruments. No WebSocket feed is enabled until the REST integration can be verified with configured credentials.
+The first request to `/api/stocks/auth-status`, the instrument master, or quotes creates a token if one is not cached. INDstocks allows only one TOTP token at a time; run a single backend instance per account. The backend keeps the provider instrument master server-side and exposes bounded NSE search/lookup results; the browser does not download the full master. The provider documents REST quote snapshots for up to 1,000 instruments per upstream call. Sector, market capitalization, and index live prices remain unavailable in the current integration. No WebSocket feed is enabled until the streaming integration is verified with configured credentials.
+
+Stock detail history now uses the backend route `/api/stocks/history/:scripCode?range=1D|1W|1M|3M|6M|1Y|5Y`. The backend calls INDstocks' documented historical OHLCV endpoint, pages provider-limited windows, normalizes timestamps and candle fields, and caches the result. The chart shows real close and volume data only; an empty/error state is shown when the provider returns no candles or authentication is unavailable.
 
 Backend checks (PowerShell or a shell with `curl`):
 
@@ -56,4 +58,4 @@ The auth-status call ensures/reuses the cached token and reports its expiry with
 
 ## Cloudflare Pages deployment
 
-Connect the GitHub repository to Cloudflare Pages with the Vite preset, build command `npm run build`, and output directory `dist`. Add `VITE_INDIAN_API_KEY` under the Pages project's build environment variables. Vite embeds `VITE_` variables in the client bundle, so this API key is visible to visitors and is not a deploy-time secret.
+Connect the frontend to Cloudflare Pages with the Vite preset, build command `npm run build`, and output directory `dist`. Deploy the Express backend separately and configure `INDIAN_API_KEY` there; do not expose provider credentials as `VITE_` variables.
